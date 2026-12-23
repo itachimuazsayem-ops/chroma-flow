@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Chroma Flow — Minimalist Puzzle Game</title>
+  <meta name="description" content="Connect matching dot pairs without crossing paths and fill 100% of the board. 12 verified minimalist puzzle levels across 5×5, 6×6, and 7×7 grids." />
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --card-border: #e4e7ec;
+      --border: #dfe3ea;
+      --fg: #14171f;
+      --muted: #667085;
+      --primary: #14171f;
+      --primary-fg: #ffffff;
+      --hover: #f2f4f7;
+      --shadow: 0 12px 36px rgba(16, 24, 40, 0.08), 0 2px 6px rgba(16, 24, 40, 0.04);
+    }
+    html[data-theme="dark"] {
+      --bg: #0f1115;
+      --card: #171a21;
+      --card-border: #262b36;
+      --border: #2c3240;
+      --fg: #f3f4f6;
+      --muted: #98a2b3;
+      --primary: #f3f4f6;
+      --primary-fg: #111318;
+      --hover: #1f242e;
+      --shadow: 0 14px 40px rgba(0, 0, 0, 0.42), 0 2px 8px rgba(0, 0, 0, 0.28);
+    }
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background: radial-gradient(circle at top, color-mix(in srgb, var(--card) 55%, var(--bg)), var(--bg) 65%);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      user-select: none;
+    }
+    .shell {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 18px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .title-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .brand p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .controls {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--card-border);
+      font-size: 12px;
+    }
+    .group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .level-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      padding: 0 4px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .level-meta strong {
+      font-weight: 600;
+      color: var(--fg);
+    }
+    .level-meta span {
+      color: var(--muted);
+    }
+    .stats {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .pill {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px solid var(--card-border);
+      color: var(--fg);
+    }
+    .muted {
+      color: var(--muted);
+    }
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--card-border);
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.15s, color 0.15s, opacity 0.15s;
+    }
+    .icon-btn:hover:not(:disabled) {
+      background: var(--hover);
+      color: var(--fg);
+    }
+    .icon-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 396px;
+      aspect-ratio: 1 / 1;
+    }
+    #board-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      border-radius: 14px;
+      border: 1px solid var(--card-border);
+      background: var(--bg);
+    }
+    .win-overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: color-mix(in srgb, var(--bg) 72%, transparent);
+      backdrop-filter: blur(5px);
+      -webkit-backdrop-filter: blur(5px);
+    }
+    .win-overlay.hidden {
+      display: none;
+    }
+    .win-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 18px 22px;
+      min-width: 210px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      animation: bannerIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .stars {
+      display: flex;
+      gap: 4px;
+      font-size: 20px;
+      line-height: 1;
+    }
+    .win-title {
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .win-meta {
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .win-actions {
+      display: flex;
+      gap: 8px;
+      padding-top: 4px;
+    }
+    .btn {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 9px;
+      cursor: pointer;
+      border: 1px solid var(--card-border);
+      background: transparent;
+      color: var(--fg);
+      transition: opacity 0.15s, background 0.15s;
+    }
+    .btn:hover {
+      background: var(--hover);
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: transparent;
+    }
+    .btn-primary:hover {
+      background: var(--primary);
+      opacity: 0.88;
+    }
+    .footer-row {
+      width: 100%;
+      max-width: 396px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .status {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .level-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .lvl-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.15s;
+    }
+    .lvl-dot:hover {
+      opacity: 0.8;
+    }
+    .kbd-hint {
+      margin-top: 12px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .kbd-hint kbd {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--card-border);
+      background: var(--card);
+    }
+    @keyframes pop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.22); }
+      100% { transform: scale(1); }
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 0.25; transform: scale(0.85); }
+      50% { opacity: 0.78; transform: scale(1.15); }
+    }
+    @keyframes hintFlash {
+      0% { stroke-opacity: 0.35; }
+      50% { stroke-opacity: 1; }
+      100% { stroke-opacity: 0.92; }
+    }
+    @keyframes bannerIn {
+      0% { opacity: 0; transform: scale(0.92) translateY(6px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes confettiFall {
+      0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+      100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); }
+    }
+    .dot-pop {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .empty-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseDot 1.4s ease-in-out infinite;
+    }
+    .hint-line {
+      animation: hintFlash 0.6s ease-in-out 2;
+    }
+    .confetti-piece {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: confettiFall 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @media (max-width: 420px) {
+      .shell { padding: 14px 12px 14px; border-radius: 16px; }
+      .controls { flex-wrap: wrap; justify-content: space-between; }
+      .stats { order: 3; width: 100%; justify-content: space-between; padding-top: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="title-row">
+      <div class="brand">
+        <h1>Chroma Flow</h1>
+        <p>Connect matching pairs and fill 100% of the board.</p>
+      </div>
+      <button id="theme-btn" class="icon-btn" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
+        <svg id="theme-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></svg>
+      </button>
+    </div>
+
+    <div class="controls">
+      <div class="group">
+        <button id="prev-btn" class="icon-btn" type="button" title="Previous level (←)" aria-label="Previous level">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <div class="level-meta">
+          <strong id="level-label">1/12</strong>
+          <span id="size-badge">5×5</span>
+        </div>
+        <button id="next-btn" class="icon-btn" type="button" title="Next level (→)" aria-label="Next level">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <div class="stats">
+        <span id="fill-pill" class="pill" title="Board cells filled">0%</span>
+        <span id="moves-label" class="muted" title="Moves">0 mv</span>
+      </div>
+
+      <div class="group">
+        <button id="undo-btn" class="icon-btn" type="button" title="Undo (Z)" aria-label="Undo">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v0a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+        </button>
+        <button id="hint-btn" class="icon-btn" type="button" title="Hint (H)" aria-label="Hint">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+        </button>
+        <button id="reset-btn" class="icon-btn" type="button" title="Reset level (R)" aria-label="Reset level">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+        <button id="sound-btn" class="icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound">
+          <svg id="sound-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <svg id="board-svg" viewBox="0 0 360 360" role="img" aria-label="Chroma Flow puzzle board"></svg>
+      <div id="win-overlay" class="win-overlay hidden">
+        <div class="win-card">
+          <div id="win-stars" class="stars" aria-label="Stars earned"></div>
+          <div id="win-title" class="win-title">Solved!</div>
+          <div id="win-meta" class="win-meta"></div>
+          <div class="win-actions">
+            <button id="replay-btn" class="btn" type="button">Replay</button>
+            <button id="win-next-btn" class="btn btn-primary" type="button">Next →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-row">
+      <span id="status-text" class="status">Drag to connect matching dots</span>
+      <div id="level-dots" class="level-dots" aria-label="Level selector"></div>
+    </div>
+  </main>
+
+  <div class="kbd-hint">
+    Shortcuts: <kbd>Z</kbd> Undo · <kbd>H</kbd> Hint · <kbd>R</kbd> Reset · <kbd>←</kbd> <kbd>→</kbd> Levels
+  </div>
+
+  <script>
+    (() => {
+      const LEVELS = [
+        { size: 5, pairs: [[[2,0],[0,3]],[[0,4],[4,2]],[[4,1],[2,1]],[[2,2],[1,1]]], solution: [[[2,0],[1,0],[0,0],[0,1],[0,2],[0,3]],[[0,4],[1,4],[2,4],[3,4],[4,4],[4,3],[4,2]],[[4,1],[4,0],[3,0],[3,1],[2,1]],[[2,2],[3,2],[3,3],[2,3],[1,3],[1,2],[1,1]]] },
+        { size: 5, pairs: [[[3,1],[3,3]],[[4,3],[2,3]],[[2,2],[1,0]],[[0,0],[0,3]],[[0,4],[1,3]]], solution: [[[3,1],[2,1],[2,0],[3,0],[4,0],[4,1],[4,2],[3,2],[3,3]],[[4,3],[4,4],[3,4],[2,4],[2,3]],[[2,2],[1,2],[1,1],[1,0]],[[0,0],[0,1],[0,2],[0,3]],[[0,4],[1,4],[1,3]]] },
+        { size: 5, pairs: [[[0,2],[4,0]],[[4,1],[1,1]],[[1,2],[0,4]],[[1,4],[2,3]],[[2,2],[3,3]]], solution: [[[0,2],[0,1],[0,0],[1,0],[2,0],[3,0],[4,0]],[[4,1],[3,1],[2,1],[1,1]],[[1,2],[1,3],[0,3],[0,4]],[[1,4],[2,4],[2,3]],[[2,2],[3,2],[4,2],[4,3],[4,4],[3,4],[3,3]]] },
+        { size: 5, pairs: [[[3,3],[0,4]],[[0,3],[1,1]],[[0,1],[2,0]],[[2,1],[1,3]]], solution: [[[3,3],[4,3],[4,4],[3,4],[2,4],[1,4],[0,4]],[[0,3],[0,2],[1,2],[1,1]],[[0,1],[0,0],[1,0],[2,0]],[[2,1],[3,1],[3,0],[4,0],[4,1],[4,2],[3,2],[2,2],[2,3],[1,3]]] },
+        { size: 6, pairs: [[[4,4],[0,4]],[[1,4],[0,1]],[[0,0],[3,2]],[[4,2],[2,1]],[[1,1],[3,4]]], solution: [[[4,4],[5,4],[5,5],[4,5],[3,5],[2,5],[1,5],[0,5],[0,4]],[[1,4],[1,3],[0,3],[0,2],[0,1]],[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[5,1],[5,2],[5,3],[4,3],[3,3],[3,2]],[[4,2],[4,1],[3,1],[2,1]],[[1,1],[1,2],[2,2],[2,3],[2,4],[3,4]]] },
+        { size: 6, pairs: [[[0,2],[1,1]],[[1,2],[2,4]],[[2,5],[4,5]],[[5,5],[4,4]],[[3,4],[4,0]],[[3,0],[4,1]]], solution: [[[0,2],[0,1],[0,0],[1,0],[2,0],[2,1],[1,1]],[[1,2],[2,2],[2,3],[1,3],[0,3],[0,4],[0,5],[1,5],[1,4],[2,4]],[[2,5],[3,5],[4,5]],[[5,5],[5,4],[4,4]],[[3,4],[3,3],[3,2],[4,2],[4,3],[5,3],[5,2],[5,1],[5,0],[4,0]],[[3,0],[3,1],[4,1]]] },
+        { size: 6, pairs: [[[1,3],[1,1]],[[1,0],[0,5]],[[1,5],[4,4]],[[4,5],[5,1]],[[5,0],[3,1]],[[4,1],[4,3]]], solution: [[[1,3],[1,4],[2,4],[2,3],[2,2],[1,2],[1,1]],[[1,0],[0,0],[0,1],[0,2],[0,3],[0,4],[0,5]],[[1,5],[2,5],[3,5],[3,4],[4,4]],[[4,5],[5,5],[5,4],[5,3],[5,2],[5,1]],[[5,0],[4,0],[3,0],[2,0],[2,1],[3,1]],[[4,1],[4,2],[3,2],[3,3],[4,3]]] },
+        { size: 6, pairs: [[[4,4],[5,1]],[[4,1],[5,4]],[[5,5],[0,5]],[[0,4],[1,1]],[[1,2],[3,4]]], solution: [[[4,4],[4,3],[3,3],[3,2],[3,1],[3,0],[4,0],[5,0],[5,1]],[[4,1],[4,2],[5,2],[5,3],[5,4]],[[5,5],[4,5],[3,5],[2,5],[1,5],[0,5]],[[0,4],[0,3],[0,2],[0,1],[0,0],[1,0],[2,0],[2,1],[1,1]],[[1,2],[2,2],[2,3],[1,3],[1,4],[2,4],[3,4]]] },
+        { size: 7, pairs: [[[5,1],[6,0]],[[5,0],[0,0]],[[0,1],[4,5]],[[4,4],[6,3]],[[6,4],[6,6]],[[5,6],[0,4]]], solution: [[[5,1],[5,2],[6,2],[6,1],[6,0]],[[5,0],[4,0],[3,0],[2,0],[1,0],[0,0]],[[0,1],[1,1],[2,1],[3,1],[4,1],[4,2],[3,2],[3,3],[3,4],[3,5],[4,5]],[[4,4],[4,3],[5,3],[6,3]],[[6,4],[5,4],[5,5],[6,5],[6,6]],[[5,6],[4,6],[3,6],[2,6],[2,5],[2,4],[2,3],[2,2],[1,2],[0,2],[0,3],[1,3],[1,4],[1,5],[1,6],[0,6],[0,5],[0,4]]] },
+        { size: 7, pairs: [[[4,2],[2,1]],[[2,2],[1,4]],[[1,5],[4,4]],[[3,4],[5,1]],[[5,0],[3,6]],[[2,6],[0,5]],[[0,4],[0,0]]], solution: [[[4,2],[3,2],[3,1],[4,1],[4,0],[3,0],[2,0],[2,1]],[[2,2],[1,2],[1,3],[1,4]],[[1,5],[2,5],[3,5],[4,5],[5,5],[5,4],[4,4]],[[3,4],[2,4],[2,3],[3,3],[4,3],[5,3],[5,2],[5,1]],[[5,0],[6,0],[6,1],[6,2],[6,3],[6,4],[6,5],[6,6],[5,6],[4,6],[3,6]],[[2,6],[1,6],[0,6],[0,5]],[[0,4],[0,3],[0,2],[0,1],[1,1],[1,0],[0,0]]] },
+        { size: 7, pairs: [[[0,4],[0,1]],[[0,0],[6,0]],[[6,1],[4,3]],[[4,4],[2,6]],[[1,6],[5,2]],[[5,1],[1,1]]], solution: [[[0,4],[1,4],[2,4],[2,3],[2,2],[1,2],[1,3],[0,3],[0,2],[0,1]],[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,0]],[[6,1],[6,2],[6,3],[5,3],[4,3]],[[4,4],[4,5],[5,5],[5,4],[6,4],[6,5],[6,6],[5,6],[4,6],[3,6],[2,6]],[[1,6],[0,6],[0,5],[1,5],[2,5],[3,5],[3,4],[3,3],[3,2],[4,2],[5,2]],[[5,1],[4,1],[3,1],[2,1],[1,1]]] },
+        { size: 7, pairs: [[[3,5],[0,6]],[[0,5],[6,6]],[[6,5],[2,2]],[[3,2],[6,1]],[[6,0],[3,0]],[[3,1],[0,2]],[[0,3],[1,1]]], solution: [[[3,5],[3,6],[2,6],[1,6],[0,6]],[[0,5],[1,5],[2,5],[2,4],[3,4],[4,4],[4,5],[4,6],[5,6],[6,6]],[[6,5],[5,5],[5,4],[6,4],[6,3],[6,2],[5,2],[5,3],[4,3],[3,3],[2,3],[2,2]],[[3,2],[4,2],[4,1],[5,1],[6,1]],[[6,0],[5,0],[4,0],[3,0]],[[3,1],[2,1],[2,0],[1,0],[0,0],[0,1],[0,2]],[[0,3],[0,4],[1,4],[1,3],[1,2],[1,1]]] }
+      ];
+
+      const COLORS = ['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#06B6D4', '#EC4899'];
+      const GLYPHS = ['circle', 'square', 'diamond', 'triangle', 'plus', 'ring', 'x'];
+      const STORAGE_KEY = 'chroma_flow_progress_v1';
+      const THEME_KEY = 'chroma_flow_theme_v1';
+
+      // Theme setup
+      const themeBtn = document.getElementById('theme-btn');
+      const themeIcon = document.getElementById('theme-icon');
+      function applyTheme(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        themeIcon.innerHTML = t === 'dark'
+          ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'
+          : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+      }
+      let savedTheme = null;
+      try { savedTheme = localStorage.getItem(THEME_KEY); } catch (_) {}
+      const initialTheme = savedTheme || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      applyTheme(initialTheme);
+
+      let progress = {};
+      try { progress = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch (_) { progress = {}; }
+      function saveProgress() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(progress)); } catch (_) {}
+      }
+
+      let levelIdx = 0;
+      let paths = [];
+      let undoStack = [];
+      let moves = 0;
+      let draggingColor = -1;
+      let dragSnapshot = null;
+      let hintColor = -1;
+      let hintCount = 0;
+      let solved = false;
+      let lastCompletedColor = -1;
+      let soundOn = true;
+      let audioCtx = null;
+
+      const svg = document.getElementById('board-svg');
+      const levelLabel = document.getElementById('level-label');
+      const sizeBadge = document.getElementById('size-badge');
+      const fillPill = document.getElementById('fill-pill');
+      const movesLabel = document.getElementById('moves-label');
+      const statusText = document.getElementById('status-text');
+      const levelDots = document.getElementById('level-dots');
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const undoBtn = document.getElementById('undo-btn');
+      const hintBtn = document.getElementById('hint-btn');
+      const resetBtn = document.getElementById('reset-btn');
+      const soundBtn = document.getElementById('sound-btn');
+      const soundIcon = document.getElementById('sound-icon');
+      const winOverlay = document.getElementById('win-overlay');
+      const winStars = document.getElementById('win-stars');
+      const winTitle = document.getElementById('win-title');
+      const winMeta = document.getElementById('win-meta');
+      const replayBtn = document.getElementById('replay-btn');
+      const winNextBtn = document.getElementById('win-next-btn');
+
+      const VIEW = 360;
+      const PAD = 14;
+
+      function getThemeColors() {
+        const cs = getComputedStyle(document.documentElement);
+        return {
+          bg: cs.getPropertyValue('--bg').trim() || '#f6f7f9',
+          border: cs.getPropertyValue('--border').trim() || '#dfe3ea',
+          muted: cs.getPropertyValue('--muted').trim() || '#667085'
+        };
+      }
+
+      function clonePaths(src) {
+        return src.map(p => p.map(cell => [cell[0], cell[1]]));
+      }
+
+      function pathsEqual(a, b) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) {
+          if (a[i].length !== b[i].length) return false;
+          for (let j = 0; j < a[i].length; j++) {
+            if (a[i][j][0] !== b[i][j][0] || a[i][j][1] !== b[i][j][1]) return false;
+          }
+        }
+        return true;
+      }
+
+      function isEndpoint(lvl, r, c) {
+        for (let ci = 0; ci < lvl.pairs.length; ci++) {
+          const [a, b] = lvl.pairs[ci];
+          if ((a[0] === r && a[1] === c) || (b[0] === r && b[1] === c)) return ci;
+        }
+        return -1;
+      }
+
+      function isPairConnected(lvl, ci, path = paths[ci]) {
+        if (!path || path.length < 2) return false;
+        const [a, b] = lvl.pairs[ci];
+        const s = path[0], e = path[path.length - 1];
+        return (s[0] === a[0] && s[1] === a[1] && e[0] === b[0] && e[1] === b[1]) ||
+               (s[0] === b[0] && s[1] === b[1] && e[0] === a[0] && e[1] === a[1]);
+      }
+
+      function cellOwner(r, c) {
+        for (let ci = 0; ci < paths.length; ci++) {
+          const p = paths[ci];
+          for (let j = 0; j < p.length; j++) {
+            if (p[j][0] === r && p[j][1] === c) return { ci, idx: j };
+          }
+        }
+        return null;
+      }
+
+      function playTone(freq, dur = 0.08, type = 'sine', gainVal = 0.07, delay = 0) {
+        if (!soundOn) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const t0 = audioCtx.currentTime + delay;
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(gainVal, t0 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(g);
+          g.connect(audioCtx.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.02);
+        } catch (_) {}
+      }
+
+      function playStepSound(len) {
+        const scale = [330, 370, 415, 440, 494, 554, 587, 659];
+        playTone(scale[len % scale.length], 0.055, 'triangle', 0.032);
+      }
+      function playConnectSound() {
+        playTone(523.25, 0.12, 'sine', 0.07, 0);
+        playTone(659.25, 0.16, 'sine', 0.07, 0.055);
+      }
+      function playWinSound() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          playTone(f, 0.28, 'sine', 0.08, i * 0.075);
+        });
+      }
+
+      function loadLevel(idx) {
+        levelIdx = (idx + LEVELS.length) % LEVELS.length;
+        const lvl = LEVELS[levelIdx];
+        paths = lvl.pairs.map(() => []);
+        undoStack = [];
+        moves = 0;
+        draggingColor = -1;
+        dragSnapshot = null;
+        hintColor = -1;
+        hintCount = 0;
+        solved = false;
+        lastCompletedColor = -1;
+        winOverlay.classList.add('hidden');
+        render();
+      }
+
+      function getStats() {
+        const lvl = LEVELS[levelIdx];
+        const total = lvl.size * lvl.size;
+        const occupied = new Set();
+        let connected = 0;
+        for (let ci = 0; ci < lvl.pairs.length; ci++) {
+          for (const [r, c] of paths[ci]) occupied.add(r + ',' + c);
+          if (isPairConnected(lvl, ci)) connected++;
+        }
+        return { total, filled: occupied.size, fillPct: Math.round((occupied.size / total) * 100), connected, pairCount: lvl.pairs.length };
+      }
+
+      function renderGlyph(x, y, glyph, size, color) {
+        const s = size;
+        switch (glyph) {
+          case 'circle':
+            return `<circle cx="${x}" cy="${y}" r="${s * 0.42}" fill="${color}" />`;
+          case 'square':
+            return `<rect x="${x - s * 0.36}" y="${y - s * 0.36}" width="${s * 0.72}" height="${s * 0.72}" rx="${s * 0.14}" fill="${color}" />`;
+          case 'diamond':
+            return `<polygon points="${x},${y - s * 0.48} ${x + s * 0.48},${y} ${x},${y + s * 0.48} ${x - s * 0.48},${y}" fill="${color}" />`;
+          case 'triangle':
+            return `<polygon points="${x},${y - s * 0.46} ${x + s * 0.46},${y + s * 0.34} ${x - s * 0.46},${y + s * 0.34}" fill="${color}" />`;
+          case 'plus': {
+            const w = s * 0.24, h = s * 0.48;
+            return `<path d="M${x - w},${y - h}h${w * 2}v${h - w}h${h - w}v${w * 2}h${-(h - w)}v${h - w}h${-w * 2}v${-(h - w)}h${-(h - w)}v${-w * 2}h${h - w}z" fill="${color}" />`;
+          }
+          case 'ring':
+            return `<circle cx="${x}" cy="${y}" r="${s * 0.38}" fill="none" stroke="${color}" stroke-width="${s * 0.22}" />`;
+          case 'x': {
+            const d = s * 0.34;
+            return `<path d="M${x - d},${y - d}L${x + d},${y + d}M${x + d},${y - d}L${x - d},${y + d}" stroke="${color}" stroke-width="${s * 0.24}" stroke-linecap="round" />`;
+          }
+          default: return '';
+        }
+      }
+
+      function renderLevelDots() {
+        levelDots.innerHTML = LEVELS.map((lvl, i) => {
+          const st = progress[i];
+          const isCur = i === levelIdx;
+          const isDone = st && st.stars > 0;
+          const bg = isCur ? 'var(--primary)' : isDone ? '#10B981' : 'var(--card-border)';
+          const scale = isCur ? 'transform:scale(1.28);' : '';
+          const gap = (i === 4 || i === 8) ? 'margin-left:5px;' : '';
+          return `<button type="button" class="lvl-dot" data-lvl="${i}" title="Level ${i + 1} (${lvl.size}×${lvl.size})${isDone ? ' · ' + '★'.repeat(st.stars) : ''}" style="background:${bg};${scale}${gap}"></button>`;
+        }).join('');
+        levelDots.querySelectorAll('button').forEach(btn => {
+          btn.addEventListener('click', () => loadLevel(Number(btn.dataset.lvl)));
+        });
+      }
+
+      function render(confetti = false) {
+        const lvl = LEVELS[levelIdx];
+        const n = lvl.size;
+        const cell = (VIEW - PAD * 2) / n;
+        const theme = getThemeColors();
+        const stats = getStats();
+        const allConnected = stats.connected === stats.pairCount;
+        const highlightEmpty = allConnected && stats.filled < stats.total && !solved;
+
+        levelLabel.textContent = `${levelIdx + 1}/${LEVELS.length}`;
+        sizeBadge.textContent = `${n}×${n}`;
+        fillPill.textContent = `${stats.fillPct}%`;
+        movesLabel.textContent = `${moves} mv`;
+        prevBtn.disabled = levelIdx === 0;
+        nextBtn.disabled = levelIdx === LEVELS.length - 1;
+        undoBtn.disabled = undoStack.length === 0 || solved;
+
+        if (solved) {
+          statusText.textContent = `Complete · ${stats.pairCount}/${stats.pairCount} flows`;
+        } else if (highlightEmpty) {
+          statusText.textContent = `Fill ${stats.total - stats.filled} empty cell${stats.total - stats.filled === 1 ? '' : 's'} to finish`;
+        } else {
+          statusText.textContent = `${stats.connected}/${stats.pairCount} connected · drag to route`;
+        }
+
+        const occupiedSet = new Set();
+        for (const p of paths) for (const [r, c] of p) occupiedSet.add(r + ',' + c);
+
+        const parts = [];
+        const gap = Math.max(2, cell * 0.045);
+
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            const x = PAD + c * cell + gap / 2;
+            const y = PAD + r * cell + gap / 2;
+            const w = cell - gap;
+            parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${w}" rx="${Math.max(4, cell * 0.14)}" fill="none" stroke="${theme.border}" stroke-width="1.2" opacity="0.9" />`);
+          }
+        }
+
+        for (let ci = 0; ci < paths.length; ci++) {
+          const col = COLORS[ci % COLORS.length];
+          for (const [r, c] of paths[ci]) {
+            const x = PAD + c * cell + gap / 2;
+            const y = PAD + r * cell + gap / 2;
+            const w = cell - gap;
+            parts.push(`<rect x="${x}" y="${y}" width="${w}" height="${w}" rx="${Math.max(4, cell * 0.14)}" fill="${col}" opacity="0.16" />`);
+          }
+        }
+
+        if (highlightEmpty) {
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              if (!occupiedSet.has(r + ',' + c)) {
+                const cx = PAD + (c + 0.5) * cell;
+                const cy = PAD + (r + 0.5) * cell;
+                parts.push(`<circle class="empty-pulse" cx="${cx}" cy="${cy}" r="${Math.max(3, cell * 0.09)}" fill="${theme.muted}" />`);
+              }
+            }
+          }
+        }
+
+        const pipeW = Math.max(11, cell * 0.36);
+        for (let ci = 0; ci < paths.length; ci++) {
+          const p = paths[ci];
+          if (p.length < 2) continue;
+          const col = COLORS[ci % COLORS.length];
+          const d = p.map(([r, c], i) => {
+            const x = PAD + (c + 0.5) * cell;
+            const y = PAD + (r + 0.5) * cell;
+            return (i === 0 ? 'M' : 'L') + x.toFixed(1) + ',' + y.toFixed(1);
+          }).join(' ');
+          const extraClass = ci === hintColor ? ' class="hint-line"' : '';
+          if (ci === draggingColor) {
+            parts.push(`<path d="${d}" fill="none" stroke="${col}" stroke-width="${(pipeW * 1.38).toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.22" />`);
+          }
+          parts.push(`<path${extraClass} d="${d}" fill="none" stroke="${col}" stroke-width="${pipeW.toFixed(1)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.94" />`);
+        }
+
+        const dotR = Math.max(10, cell * 0.31);
+        for (let ci = 0; ci < lvl.pairs.length; ci++) {
+          const col = COLORS[ci % COLORS.length];
+          const connected = isPairConnected(lvl, ci);
+          const popCls = ci === lastCompletedColor ? ' class="dot-pop"' : '';
+          for (const [r, c] of lvl.pairs[ci]) {
+            const cx = PAD + (c + 0.5) * cell;
+            const cy = PAD + (r + 0.5) * cell;
+            parts.push(`<g${popCls}>`);
+            if (connected) {
+              parts.push(`<circle cx="${cx}" cy="${cy}" r="${(dotR * 1.24).toFixed(1)}" fill="${col}" opacity="0.25" />`);
+            }
+            parts.push(`<circle cx="${cx}" cy="${cy}" r="${dotR.toFixed(1)}" fill="${col}" stroke="${theme.bg}" stroke-width="2.5" />`);
+            parts.push(renderGlyph(cx, cy, GLYPHS[ci % GLYPHS.length], dotR * 0.92, 'rgba(255,255,255,0.9)'));
+            parts.push(`</g>`);
+          }
+        }
+
+        if (confetti) {
+          for (let i = 0; i < 24; i++) {
+            const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.3;
+            const dist = 70 + Math.random() * 110;
+            const dx = (Math.cos(angle) * dist).toFixed(1) + 'px';
+            const dy = (Math.sin(angle) * dist + 25).toFixed(1) + 'px';
+            const rot = ((Math.random() - 0.5) * 420).toFixed(0) + 'deg';
+            const col = COLORS[i % COLORS.length];
+            const w = 5 + Math.random() * 5;
+            parts.push(`<rect class="confetti-piece" x="${VIEW / 2 - w / 2}" y="${VIEW / 2 - w / 2}" width="${w.toFixed(1)}" height="${(w * 0.65).toFixed(1)}" rx="1.5" fill="${col}" style="--dx:${dx};--dy:${dy};--rot:${rot};" />`);
+          }
+        }
+
+        svg.innerHTML = parts.join('');
+        renderLevelDots();
+      }
+
+      function pointToCell(clientX, clientY) {
+        const rect = svg.getBoundingClientRect();
+        const x = ((clientX - rect.left) / rect.width) * VIEW;
+        const y = ((clientY - rect.top) / rect.height) * VIEW;
+        const n = LEVELS[levelIdx].size;
+        const cell = (VIEW - PAD * 2) / n;
+        const c = Math.floor((x - PAD) / cell);
+        const r = Math.floor((y - PAD) / cell);
+        if (r < 0 || r >= n || c < 0 || c >= n) return null;
+        return [r, c];
+      }
+
+      function startDrag(r, c) {
+        if (solved) return;
+        const lvl = LEVELS[levelIdx];
+        hintColor = -1;
+        lastCompletedColor = -1;
+
+        const ep = isEndpoint(lvl, r, c);
+        if (ep !== -1) {
+          dragSnapshot = clonePaths(paths);
+          draggingColor = ep;
+          paths[ep] = [[r, c]];
+          playStepSound(0);
+          render();
+          return;
+        }
+
+        const own = cellOwner(r, c);
+        if (own) {
+          dragSnapshot = clonePaths(paths);
+          draggingColor = own.ci;
+          paths[own.ci] = paths[own.ci].slice(0, own.idx + 1);
+          playStepSound(paths[own.ci].length);
+          render();
+        }
+      }
+
+      function extendDrag(r, c) {
+        if (draggingColor === -1 || solved) return;
+        const lvl = LEVELS[levelIdx];
+        const path = paths[draggingColor];
+        if (!path.length) return;
+        const [lr, lc] = path[path.length - 1];
+        if (r === lr && c === lc) return;
+
+        for (let i = path.length - 2; i >= 0; i--) {
+          if (path[i][0] === r && path[i][1] === c) {
+            paths[draggingColor] = path.slice(0, i + 1);
+            render();
+            return;
+          }
+        }
+
+        if (Math.abs(r - lr) + Math.abs(c - lc) !== 1) return;
+        if (isPairConnected(lvl, draggingColor)) return;
+
+        const ep = isEndpoint(lvl, r, c);
+        if (ep !== -1 && ep !== draggingColor) return;
+
+        const own = cellOwner(r, c);
+        if (own && own.ci !== draggingColor) {
+          paths[own.ci] = paths[own.ci].slice(0, own.idx);
+        }
+
+        path.push([r, c]);
+
+        if (isPairConnected(lvl, draggingColor)) {
+          lastCompletedColor = draggingColor;
+          playConnectSound();
+        } else {
+          playStepSound(path.length);
+        }
+        render();
+      }
+
+      function checkWin(withConfetti = true) {
+        const stats = getStats();
+        if (stats.connected === stats.pairCount && stats.filled === stats.total && !solved) {
+          solved = true;
+          const stars = hintCount === 0 && moves <= stats.pairCount
+            ? 3
+            : moves <= stats.pairCount + 3 && hintCount <= 1
+              ? 2
+              : 1;
+          const prev = progress[levelIdx];
+          if (!prev || stars > prev.stars || (stars === prev.stars && moves < prev.moves)) {
+            progress[levelIdx] = { stars, moves };
+            saveProgress();
+          }
+          playWinSound();
+          render(withConfetti);
+
+          winStars.innerHTML = [1, 2, 3].map(s =>
+            `<span style="color:${s <= stars ? '#F59E0B' : 'var(--card-border)'}">★</span>`
+          ).join('');
+          winTitle.textContent = stars === 3 ? 'Flawless!' : stars === 2 ? 'Nice Solve!' : 'Solved!';
+          winMeta.textContent = `${moves} moves · ${stats.total}/${stats.total} cells${hintCount ? ` · ${hintCount} hint${hintCount > 1 ? 's' : ''}` : ''}`;
+          winNextBtn.textContent = levelIdx < LEVELS.length - 1 ? 'Next →' : 'Play Again';
+          winOverlay.classList.remove('hidden');
+        }
+      }
+
+      function endDrag() {
+        if (draggingColor === -1) return;
+        const finishedColor = draggingColor;
+        draggingColor = -1;
+        if (dragSnapshot && !pathsEqual(dragSnapshot, paths)) {
+          undoStack.push({ paths: dragSnapshot, moves });
+          moves++;
+        }
+        dragSnapshot = null;
+        render();
+        checkWin(true);
+        if (lastCompletedColor === finishedColor) {
+          setTimeout(() => { lastCompletedColor = -1; }, 320);
+        }
+      }
+
+      svg.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const cell = pointToCell(e.clientX, e.clientY);
+        if (!cell) return;
+        svg.setPointerCapture(e.pointerId);
+        startDrag(cell[0], cell[1]);
+      });
+      svg.addEventListener('pointermove', (e) => {
+        if (draggingColor === -1) return;
+        const cell = pointToCell(e.clientX, e.clientY);
+        if (cell) extendDrag(cell[0], cell[1]);
+      });
+      svg.addEventListener('pointerup', endDrag);
+      svg.addEventListener('pointercancel', endDrag);
+
+      function doUndo() {
+        if (!undoStack.length || solved) return;
+        const snap = undoStack.pop();
+        paths = snap.paths;
+        moves = snap.moves;
+        hintColor = -1;
+        render();
+      }
+
+      function doHint() {
+        if (solved) return;
+        const lvl = LEVELS[levelIdx];
+        let target = -1;
+        for (let ci = 0; ci < lvl.solution.length; ci++) {
+          const sol = lvl.solution[ci];
+          const cur = paths[ci];
+          const forward = cur.length === sol.length && cur.every((pt, i) => pt[0] === sol[i][0] && pt[1] === sol[i][1]);
+          const reverse = cur.length === sol.length && cur.every((pt, i) => pt[0] === sol[sol.length - 1 - i][0] && pt[1] === sol[sol.length - 1 - i][1]);
+          if (!forward && !reverse) { target = ci; break; }
+        }
+        if (target === -1) return;
+
+        undoStack.push({ paths: clonePaths(paths), moves });
+        const sol = lvl.solution[target];
+        const solSet = new Set(sol.map(([r, c]) => r + ',' + c));
+        for (let ci = 0; ci < paths.length; ci++) {
+          if (ci === target) continue;
+          const cutIdx = paths[ci].findIndex(([r, c]) => solSet.has(r + ',' + c));
+          if (cutIdx !== -1) paths[ci] = paths[ci].slice(0, cutIdx);
+        }
+        paths[target] = sol.map(([r, c]) => [r, c]);
+        hintColor = target;
+        hintCount++;
+        lastCompletedColor = target;
+        moves++;
+        playConnectSound();
+        render();
+        checkWin(true);
+        setTimeout(() => { if (hintColor === target) { hintColor = -1; if (!solved) render(); } }, 1200);
+      }
+
+      function doReset() {
+        if (paths.every(p => p.length === 0) && moves === 0) return;
+        paths = LEVELS[levelIdx].pairs.map(() => []);
+        undoStack = [];
+        moves = 0;
+        hintColor = -1;
+        hintCount = 0;
+        solved = false;
+        winOverlay.classList.add('hidden');
+        render();
+      }
+
+      prevBtn.addEventListener('click', () => loadLevel(levelIdx - 1));
+      nextBtn.addEventListener('click', () => loadLevel(levelIdx + 1));
+      undoBtn.addEventListener('click', doUndo);
+      hintBtn.addEventListener('click', doHint);
+      resetBtn.addEventListener('click', doReset);
+      replayBtn.addEventListener('click', doReset);
+      winNextBtn.addEventListener('click', () => loadLevel(levelIdx < LEVELS.length - 1 ? levelIdx + 1 : 0));
+
+      themeBtn.addEventListener('click', () => {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        applyTheme(next);
+        try { localStorage.setItem(THEME_KEY, next); } catch (_) {}
+        render();
+      });
+
+      soundBtn.addEventListener('click', () => {
+        soundOn = !soundOn;
+        soundIcon.innerHTML = soundOn
+          ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>'
+          : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>';
+        soundBtn.style.opacity = soundOn ? '1' : '0.55';
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); doUndo(); }
+        else if (e.key === 'h' || e.key === 'H') { doHint(); }
+        else if (e.key === 'r' || e.key === 'R') { doReset(); }
+        else if (e.key === 'ArrowLeft' && levelIdx > 0) { loadLevel(levelIdx - 1); }
+        else if (e.key === 'ArrowRight' && levelIdx < LEVELS.length - 1) { loadLevel(levelIdx + 1); }
+      });
+
+      loadLevel(0);
+    })();
+  </script>
+</body>
+</html>
